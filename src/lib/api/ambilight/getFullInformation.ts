@@ -30,7 +30,7 @@ export async function handleGetFullInformation(
   return {
     configuration: configuration ?? null,
     mode: mode ?? null,
-    brightness: brightness ?? null,
+    brightness,
     currentBrightness: Number(brightness.data?.value ?? 0),
     cached: cached ?? null,
     ambiHue: ambiHue ?? null,

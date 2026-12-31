@@ -199,4 +199,38 @@ describe('MenuApi', () => {
       await expect(menuApi.getCurrentSetting(123)).rejects.toThrow('getCurrentSetting');
     });
   });
+
+  describe('setMenuItemSetting default type', () => {
+    it('should send the raw value for unknown node types', async () => {
+      mockDigestClient.request.mockResolvedValue({ success: true });
+
+      await menuApi.setMenuItemSetting({ node_id: 13, type: 'OTHER_NODE' } as any, { raw: 1 });
+
+      expect(mockDigestClient.request).toHaveBeenCalledWith(
+        'menuitems/settings/update',
+        expect.objectContaining({
+          data: expect.objectContaining({
+            values: [{ value: expect.objectContaining({ data: { raw: 1 } }) }],
+          }),
+        }),
+      );
+    });
+  });
+
+  describe('setMenuItemSetting toggle off', () => {
+    it('should build TOGGLE_NODE payload with false', async () => {
+      mockDigestClient.request.mockResolvedValue({ success: true });
+
+      await menuApi.setMenuItemSetting({ node_id: 11, type: 'TOGGLE_NODE' } as any, false);
+
+      expect(mockDigestClient.request).toHaveBeenCalledWith(
+        'menuitems/settings/update',
+        expect.objectContaining({
+          data: expect.objectContaining({
+            values: [{ value: expect.objectContaining({ data: { boolean_value: 'false' } }) }],
+          }),
+        }),
+      );
+    });
+  });
 });

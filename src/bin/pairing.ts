@@ -35,7 +35,7 @@ async function runPairing() {
       Check if the TV is on and the IP is correct.
       Only Philips TVs with API version 6 or higher are supported.
       Only secure transport and digest auth pairing are supported (https).\n
-      ${!initRes.success ? initRes.error.message : ''}
+      ${initRes.error.message}
       Bye.
       `);
     process.exit(1);
