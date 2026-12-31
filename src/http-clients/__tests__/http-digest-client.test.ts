@@ -1,6 +1,6 @@
 import { HttpClient } from 'urllib';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getHttpClient, getHttpDigestClient, handleRequest } from './http-digest-client';
+import { getHttpClient, getHttpDigestClient, handleRequest } from '../http-digest-client';
 
 vi.mock('urllib');
 
@@ -110,6 +110,20 @@ describe('http-digest-client', () => {
 
       expect(result.client).toBeDefined();
       expect(typeof result.request).toBe('function');
+    });
+
+    it('should send requests to baseUrl/url through the client', async () => {
+      const { client, request } = getHttpDigestClient({ user: 'u', password: 'p', baseUrl: 'https://test.com/6' });
+      vi.mocked(client.request).mockResolvedValue({
+        status: 200,
+        data: Buffer.from('{"a":1}'),
+        url: 'https://test.com/6/system',
+      } as any);
+
+      const res = await request('system', { method: 'POST' });
+
+      expect(client.request).toHaveBeenCalledWith('https://test.com/6/system', { method: 'POST' });
+      expect(res).toEqual({ success: true, data: { a: 1 } });
     });
 
     it('should initialize HttpClient with rejectUnauthorized true when specified', () => {

@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import * as httpClientModule from '../../http-clients/http-digest-client';
-import * as deviceUtilsModule from '../../utils/device.utils';
-import * as serverUtilsModule from '../../utils/server';
-import { getInformationSystem, PhilTVPairing } from './PhilTVPairing';
+import * as httpClientModule from '../../../http-clients/http-digest-client';
+import * as deviceUtilsModule from '../../../utils/device.utils';
+import * as serverUtilsModule from '../../../utils/server';
+import { getInformationSystem, PhilTVPairing } from '../PhilTVPairing';
 
-vi.mock('../../http-clients/http-digest-client');
-vi.mock('../../utils/server');
-vi.mock('../../utils/device.utils');
+vi.mock('../../../http-clients/http-digest-client');
+vi.mock('../../../utils/server');
+vi.mock('../../../utils/device.utils');
 
 describe('PhilTVPairing', () => {
   beforeEach(() => {
@@ -245,6 +245,14 @@ describe('PhilTVPairing', () => {
         }
       });
 
+      it('should sign the timestamp concatenated with the PIN', async () => {
+        const spy = vi.spyOn(serverUtilsModule, 'createSignature').mockReturnValue('mocked_signature');
+
+        await pairing.completePairing('1234');
+
+        expect(spy).toHaveBeenCalledWith(expect.any(Buffer), '12345678901234');
+      });
+
       it('should handle grant failure response', async () => {
         vi.spyOn(serverUtilsModule, 'createSignature').mockReturnValue('mocked_signature');
 
@@ -263,6 +271,104 @@ describe('PhilTVPairing', () => {
           expect(result.error.message).toBe('Failed to complete pairing: Wrong PIN code');
         }
       });
+    });
+  });
+
+  describe('edge cases', () => {
+    let pairing: PhilTVPairing;
+
+    beforeEach(() => {
+      vi.mocked(deviceUtilsModule.getDeviceObject).mockReturnValue({} as any);
+      pairing = new PhilTVPairing({ tvIp: '192.168.1.10' });
+      pairing.pairingRequestUrl = 'https://192.168.1.10:1926/6/pair/request';
+    });
+
+    it('should return an error when startPairing request throws', async () => {
+      vi.spyOn(httpClientModule, 'getHttpClient').mockReturnValue({
+        request: vi.fn().mockRejectedValue(new Error('network down')),
+      } as any);
+
+      const result = await pairing.startPairing();
+
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error.message).toBe('network down');
+      }
+    });
+
+    it('should wrap non-Error throws in startPairing', async () => {
+      vi.spyOn(httpClientModule, 'getHttpClient').mockReturnValue({
+        request: vi.fn().mockRejectedValue('oops'),
+      } as any);
+
+      const result = await pairing.startPairing();
+
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error.message).toBe('oops');
+      }
+    });
+
+    it('should fail completePairing when pairing was not started', async () => {
+      const result = await pairing.completePairing('1234');
+
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error.message).toBe('Failed to complete pairing');
+      }
+    });
+
+    it('should fail completePairing without a digest client', async () => {
+      vi.spyOn(serverUtilsModule, 'createSignature').mockReturnValue('sig');
+      (pairing as any).startPairingResponse = { authKey: 'k', authTimestamp: 1, timeout: 60 };
+      (pairing as any).httpClients = {};
+
+      const result = await pairing.completePairing('1234');
+
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error.message).toBe('No digest client');
+      }
+    });
+
+    it('should forward the digest request error in completePairing', async () => {
+      vi.spyOn(serverUtilsModule, 'createSignature').mockReturnValue('sig');
+      const error = new Error('grant failed');
+      (pairing as any).startPairingResponse = { authKey: 'k', authTimestamp: 1, timeout: 60 };
+      (pairing as any).httpClients = { digest: { request: vi.fn().mockResolvedValue({ success: false, error }) } };
+
+      const result = await pairing.completePairing('1234');
+
+      expect(result).toEqual({ success: false, error });
+    });
+  });
+
+  describe('error paths', () => {
+    it('should wrap non-Error throws in getInformationSystem', async () => {
+      vi.spyOn(httpClientModule, 'getHttpClient').mockReturnValue({
+        request: vi.fn().mockRejectedValue('timeout'),
+      } as any);
+
+      const result = await getInformationSystem('https://192.168.1.10:1926');
+
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error.message).toBe('timeout');
+      }
+    });
+
+    it('should return the error when init cannot reach the TV', async () => {
+      vi.mocked(deviceUtilsModule.getDeviceObject).mockReturnValue({} as any);
+      vi.spyOn(httpClientModule, 'getHttpClient').mockReturnValue({
+        request: vi.fn().mockRejectedValue(new Error('unreachable')),
+      } as any);
+
+      const result = await new PhilTVPairing({ tvIp: '192.168.1.10' }).init();
+
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error.message).toBe('unreachable');
+      }
     });
   });
 });

@@ -1,6 +1,6 @@
 import { consola } from 'consola';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { runPairing } from './pairing';
+import { runPairing } from '../pairing';
 
 vi.mock('consola', () => ({
   consola: {
@@ -17,7 +17,7 @@ const mockInit = vi.fn();
 const mockStartPairing = vi.fn();
 const mockCompletePairing = vi.fn();
 
-vi.mock('../lib/pairing/PhilTVPairing', () => {
+vi.mock('../../lib/pairing/PhilTVPairing', () => {
   return {
     PhilTVPairing: class MockPhilTVPairing {
       apiUrls = { secure: 'https://192.168.1.10:1926' };
@@ -108,5 +108,44 @@ describe('pairing script', () => {
 
     expect(consola.error).toHaveBeenCalledWith(expect.stringContaining('Wrong PIN'));
     expect(processExitSpy).not.toHaveBeenCalled();
+  });
+
+  it.each(['SIGINT', 'SIGTERM'])('should say bye on %s', (signal) => {
+    process.emit(signal as any);
+
+    expect(consola.info).toHaveBeenCalledWith('OK. Bye.');
+  });
+
+  describe('module load', () => {
+    const originalArgv = process.argv;
+
+    afterEach(() => {
+      process.argv = originalArgv;
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    });
+
+    it('should use the IP given as CLI argument without prompting', async () => {
+      process.argv = [...originalArgv.slice(0, 2), ' 192.168.1.10 '];
+      vi.resetModules();
+      const mod = await import('../pairing');
+      (consola.prompt as any).mockResolvedValueOnce('1234');
+
+      await mod.runPairing();
+
+      expect(consola.prompt).toHaveBeenCalledTimes(1);
+      expect(consola.prompt).toHaveBeenCalledWith('Enter pin code from TV:', { type: 'text' });
+      expect(mockInit).toHaveBeenCalled();
+    });
+
+    it('should run pairing automatically outside of the test environment', async () => {
+      process.argv = [...originalArgv.slice(0, 2), '192.168.1.10'];
+      vi.stubEnv('NODE_ENV', 'production');
+      vi.resetModules();
+      (consola.prompt as any).mockResolvedValueOnce('1234');
+
+      await import('../pairing');
+      await vi.waitFor(() => expect(mockCompletePairing).toHaveBeenCalledWith('1234'));
+    });
   });
 });
